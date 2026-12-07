@@ -4,11 +4,11 @@ import { useLanguage } from '../context/LanguageContext';
 import { useCart } from '../context/CartContext';
 import { CartItem } from './CartItem';
 import { CheckoutModal } from './CheckoutModal';
-import { formatVND } from '../utils/format';
+import { cartLineKey, formatVND } from '../utils/format';
 
 export const CartDrawer: React.FC = () => {
   const { t, language } = useLanguage();
-  const { items, isCartOpen, setIsCartOpen, totalPrice, clearCart } = useCart();
+  const { items, isCartOpen, setIsCartOpen, totalCount, totalPrice, clearCart } = useCart();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const renderPanel = (sidebar: boolean) => (
@@ -40,7 +40,7 @@ export const CartDrawer: React.FC = () => {
           </h3>
           {items.length > 0 && (
             <span className="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full bg-cream-200 text-warm-dark">
-              {items.length}
+              {totalCount}
             </span>
           )}
         </div>
@@ -69,7 +69,7 @@ export const CartDrawer: React.FC = () => {
             <>
               <div className="divide-y divide-cream-200">
                 {items.map((item) => (
-                  <CartItem key={item.product.id} item={item} />
+                  <CartItem key={cartLineKey(item.product.id, item.variant.id)} item={item} />
                 ))}
               </div>
               <div className="flex justify-end border-t border-cream-200 py-2">
@@ -131,10 +131,7 @@ export const CartDrawer: React.FC = () => {
         </>
       )}
       {/* Checkout Modal */}
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-      />
+      {isCheckoutOpen && <CheckoutModal onClose={() => setIsCheckoutOpen(false)} />}
     </>
   );
 };

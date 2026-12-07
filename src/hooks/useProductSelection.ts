@@ -1,36 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Product } from '../types';
-import { useCart } from '../context/CartContext';
-import { calculateProductPrice } from '../utils/format';
-
-const MAX_AMOUNT = 100_000;
+import { MAX_PACKAGE_QUANTITY, useCart } from '../context/CartContext';
+import { lineTotal } from '../utils/format';
 
 export function useProductSelection(product: Product) {
-  const { addToCart } = useCart();
-  const [amount, setAmount] = useState(product.minimumAmount);
-
-  useEffect(() => setAmount(product.minimumAmount), [product.id, product.minimumAmount, product.amountStep]);
-
-  const canDecrease = amount > product.minimumAmount;
-  const canIncrease = amount + product.amountStep <= MAX_AMOUNT;
-
-  const decrease = () => setAmount((current) =>
-    current - product.amountStep >= product.minimumAmount ? current - product.amountStep : current
-  );
-  const increase = () => setAmount((current) =>
-    current + product.amountStep <= MAX_AMOUNT ? current + product.amountStep : current
-  );
-  const addSelectedToCart = () => {
-    if (product.status !== 'unavailable') addToCart(product, amount);
-  };
+  const { addToCart, items } = useCart();
+  const [variantId, selectVariant] = useState(product.variants[0].id);
+  const [quantity, setQuantity] = useState(1);
+  const variant = product.variants.find(({ id }) => id === variantId) ?? product.variants[0];
+  const inCart = items.find((item) => item.product.id === product.id && item.variant.id === variant.id)?.quantity ?? 0;
+  const canAdd = product.status !== 'unavailable' && quantity + inCart <= MAX_PACKAGE_QUANTITY;
 
   return {
-    amount,
-    canDecrease,
-    canIncrease,
-    decrease,
-    increase,
-    currentPrice: calculateProductPrice(product.price, amount, product.saleType, product.unit),
-    addSelectedToCart,
+    variant,
+    selectVariant,
+    quantity,
+    canDecrease: quantity > 1,
+    canIncrease: quantity + inCart < MAX_PACKAGE_QUANTITY,
+    canAdd,
+    decrease: () => setQuantity((current) => Math.max(1, current - 1)),
+    increase: () => setQuantity((current) => current + inCart < MAX_PACKAGE_QUANTITY ? current + 1 : current),
+    currentPrice: lineTotal({ variant, quantity }),
+    addSelectedToCart: () => {
+      if (canAdd) addToCart(product.id, variant.id, quantity);
+    },
   };
 }

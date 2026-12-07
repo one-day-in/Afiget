@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { CartItem as CartItemType } from '../types';
 import { useLanguage } from '../context/LanguageContext';
-import { useCart } from '../context/CartContext';
-import { formatVND, calculateProductPrice, formatAmount, formatPriceUnit } from '../utils/format';
+import { MAX_PACKAGE_QUANTITY, useCart } from '../context/CartContext';
+import { formatVND, formatPackageQuantity, lineTotal } from '../utils/format';
 import { productImageUrl } from '../utils/productImage';
 
 interface CartItemProps {
@@ -11,25 +11,17 @@ interface CartItemProps {
 }
 
 export const CartItem: React.FC<CartItemProps> = ({ item }) => {
-  const { language } = useLanguage();
-  const { updateAmount, removeFromCart } = useCart();
-  const { product, amount } = item;
+  const { language, t } = useLanguage();
+  const { updateQuantity, removeFromCart } = useCart();
+  const { product, variant, quantity } = item;
   const [imageFailed, setImageFailed] = useState(false);
 
   const productName = product.name[language] || product.name.ru || product.name.en;
-  const lineTotal = calculateProductPrice(product.price, amount, product.saleType, product.unit);
+  const packageLabel = variant.label[language];
 
   const handleDecrease = () => {
-    const nextAmount = amount - product.amountStep;
-    if (nextAmount < product.minimumAmount) {
-      removeFromCart(product.id);
-    } else {
-      updateAmount(product.id, nextAmount);
-    }
-  };
-
-  const handleIncrease = () => {
-    if (amount + product.amountStep <= 100_000) updateAmount(product.id, amount + product.amountStep);
+    if (quantity === 1) removeFromCart(product.id, variant.id);
+    else updateQuantity(product.id, variant.id, quantity - 1);
   };
 
   return (
@@ -57,17 +49,17 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
             {productName}
           </h4>
           <button
-            onClick={() => removeFromCart(product.id)}
-            aria-label={language === 'ru' ? `Удалить ${productName}` : `Remove ${productName}`}
+            onClick={() => removeFromCart(product.id, variant.id)}
+            aria-label={language === 'ru' ? `Удалить ${productName}, ${packageLabel}` : `Remove ${productName}, ${packageLabel}`}
             className="text-warm-muted hover:text-caramel-700 transition-colors p-1"
-            title="Remove item"
           >
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
 
         <div className="text-xs text-warm-muted mb-2">
-          {formatVND(product.price)} / {formatPriceUnit(product.unit, language)}
+          <span className="block">{packageLabel}</span>
+          <span className="tabular-nums">{formatVND(variant.price)} / {t.perPackage}</span>
         </div>
 
         {/* Stepper + Subtotal */}
@@ -75,26 +67,26 @@ export const CartItem: React.FC<CartItemProps> = ({ item }) => {
           <div className="flex items-center bg-cream-100 rounded-full border border-warm-border/60 p-0.5">
             <button
               onClick={handleDecrease}
-              aria-label={language === 'ru' ? 'Уменьшить количество' : 'Decrease cart amount'}
-              className="w-9 h-9 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200"
+              aria-label={t.decreaseAmount}
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200 disabled:opacity-40"
             >
               <Minus className="w-3 h-3" />
             </button>
-            <span className="min-w-[3.5rem] text-center text-xs font-semibold text-warm-dark">
-              {formatAmount(amount, product.unit, language)}
+            <span className="min-w-[3.5rem] px-1 text-center tabular-nums text-xs font-semibold text-warm-dark">
+              {formatPackageQuantity(quantity, language)}
             </span>
             <button
-              onClick={handleIncrease}
-              aria-label={language === 'ru' ? 'Увеличить количество' : 'Increase cart amount'}
-              disabled={amount + product.amountStep > 100_000}
-              className="w-9 h-9 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200"
+              onClick={() => updateQuantity(product.id, variant.id, quantity + 1)}
+              aria-label={t.increaseAmount}
+              disabled={quantity >= MAX_PACKAGE_QUANTITY}
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200 disabled:opacity-40"
             >
               <Plus className="w-3 h-3" />
             </button>
           </div>
 
           <div className="font-bold text-sm sm:text-base text-warm-dark">
-            {formatVND(lineTotal)}
+            {formatVND(lineTotal(item))}
           </div>
         </div>
       </div>

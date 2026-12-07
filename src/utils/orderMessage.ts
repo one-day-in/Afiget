@@ -1,62 +1,28 @@
 import type { CartItem } from '../types';
 import type { Language } from '../translations';
-import { calculateProductPrice, formatAmount, formatVND } from './format';
+import { formatPackageQuantity, formatVND, lineTotal } from './format';
 
 interface OrderMessageParams {
   items: CartItem[];
   language: Language;
-  name?: string;
-  contactMethod?: string;
-  contact?: string;
-  comment?: string;
+  name: string;
+  comment: string;
   totalPrice: number;
 }
 
-/**
- * Builds a clean, human-readable order message in Russian or English.
- */
-export function formatOrderMessage({
-  items,
-  language,
-  name,
-  contactMethod,
-  contact,
-  comment,
-  totalPrice,
-}: OrderMessageParams): string {
+export function formatOrderMessage({ items, language, name, comment, totalPrice }: OrderMessageParams): string {
   const isRu = language === 'ru';
-  const lines: string[] = [];
+  const lines = [isRu ? '🥐 ЗАКАЗ — Afiget’' : '🥐 NEW ORDER — Afiget’', ''];
 
-  lines.push(isRu ? "🥐 ЗАКАЗ — Afiget’" : "🥐 NEW ORDER — Afiget’");
-  lines.push('');
-
-  if (name && name.trim()) {
-    lines.push(`${isRu ? '👤 Клиент' : '👤 Customer'}: ${name.trim()}`);
-  }
-  if (contact && contact.trim()) {
-    const methodStr = contactMethod ? ` (${contactMethod})` : '';
-    lines.push(`${isRu ? '📞 Контакт' : '📞 Contact'}: ${contact.trim()}${methodStr}`);
-  }
-
-  if ((name && name.trim()) || (contact && contact.trim())) {
-    lines.push('');
-  }
-
-  lines.push(isRu ? '🛒 Состав заказа:' : '🛒 Order items:');
-  items.forEach(({ product, amount }, index) => {
-    const itemTotal = calculateProductPrice(product.price, amount, product.saleType, product.unit);
-    const amountStr = formatAmount(amount, product.unit, language);
-    lines.push(`${index + 1}. ${product.name[language]}`);
-    lines.push(`   ${amountStr} × ${formatVND(product.price)} = ${formatVND(itemTotal)}`);
+  if (name.trim()) lines.push(`${isRu ? 'Клиент' : 'Customer'}: ${name.trim()}`, '');
+  lines.push(isRu ? 'Состав заказа:' : 'Order items:');
+  items.forEach((item, index) => {
+    const { product, variant, quantity } = item;
+    lines.push(`${index + 1}. ${product.name[language]} — ${variant.label[language]}`);
+    lines.push(`   ${formatPackageQuantity(quantity, language)} × ${formatVND(variant.price)} = ${formatVND(lineTotal(item))}`);
   });
-
-  lines.push('');
-  lines.push(`${isRu ? '💰 Итого' : '💰 Total'}: ${formatVND(totalPrice)}`);
-
-  if (comment && comment.trim()) {
-    lines.push('');
-    lines.push(`${isRu ? '📝 Комментарий' : '📝 Comment'}: ${comment.trim()}`);
-  }
+  lines.push('', `${isRu ? 'Итого' : 'Total'}: ${formatVND(totalPrice)}`);
+  if (comment.trim()) lines.push('', `${isRu ? 'Комментарий' : 'Comment'}: ${comment.trim()}`);
 
   return lines.join('\n');
 }

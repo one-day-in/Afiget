@@ -4,7 +4,8 @@ import { Check, Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import type { Product } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { useProductSelection } from '../hooks/useProductSelection';
-import { formatAmount, formatPriceUnit, formatVND } from '../utils/format';
+import { PackageSelector } from './PackageSelector';
+import { formatPackageQuantity, formatVND } from '../utils/format';
 import { productImageUrl } from '../utils/productImage';
 
 interface ProductDetailModalProps {
@@ -14,7 +15,7 @@ interface ProductDetailModalProps {
 
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, onClose }) => {
   const { language, t } = useLanguage();
-  const { amount, canDecrease, canIncrease, decrease, increase, currentPrice, addSelectedToCart } = useProductSelection(product);
+  const { variant, selectVariant, quantity, canDecrease, canIncrease, canAdd, decrease, increase, currentPrice, addSelectedToCart } = useProductSelection(product);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const addedTimer = useRef<number | null>(null);
@@ -50,7 +51,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
       if (event.key !== 'Tab' || !dialogRef.current) return;
 
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), [href], input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+        'button:not(:disabled), [href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
       ));
       if (!focusable.length) return;
       const first = focusable[0];
@@ -83,7 +84,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
   }, []);
 
   const handleAdd = () => {
-    if (product.status === 'unavailable') return;
+    if (!canAdd) return;
     addSelectedToCart();
     setIsAdded(true);
     if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
@@ -121,9 +122,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                 <h2 id="product-detail-title" className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">
                   {productName}
                 </h2>
-                <p className="mt-3 text-base font-semibold">
-                  {formatVND(product.price)} <span className="font-normal text-warm-muted">/ {formatPriceUnit(product.unit, language)}</span>
-                </p>
+                <div className="mt-3 max-w-xs space-y-1.5">
+                  <PackageSelector variants={product.variants} variant={variant} onSelect={selectVariant} />
+                  <p className="text-base font-semibold tabular-nums">{formatVND(variant.price)}</p>
+                </div>
               </div>
 
               <p id="product-detail-description" className="text-sm leading-relaxed text-warm-muted">
@@ -146,8 +148,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                           className="flex h-11 w-11 items-center justify-center rounded-full bg-cream-25 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-caramel-700">
                           <Minus className="h-4 w-4" />
                         </button>
-                        <span className="min-w-[7rem] px-2 text-center text-sm font-semibold">
-                          {formatAmount(amount, product.unit, language)}
+                        <span className="min-w-[7rem] px-2 text-center tabular-nums text-sm font-semibold">
+                          {formatPackageQuantity(quantity, language)}
                         </span>
                         <button type="button" onClick={increase} disabled={!canIncrease} aria-label={t.increaseAmount}
                           className="flex h-11 w-11 items-center justify-center rounded-full bg-cream-25 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-caramel-700">
@@ -156,8 +158,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product,
                       </div>
                       <span className="text-lg font-bold">{formatVND(currentPrice)}</span>
                     </div>
-                    <button type="button" onClick={handleAdd}
-                      className="print-button mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-warm-chocolate px-4 py-3 text-sm font-semibold text-cream-25 hover:bg-warm-espresso focus-visible:outline focus-visible:outline-2 focus-visible:outline-caramel-700">
+                    <button type="button" onClick={handleAdd} disabled={!canAdd}
+                      className="print-button mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-warm-chocolate px-4 py-3 text-sm font-semibold text-cream-25 hover:bg-warm-espresso disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-caramel-700">
                       {isAdded ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
                       {isAdded ? t.addedToCart : t.addToCart}
                     </button>

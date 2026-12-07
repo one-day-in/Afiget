@@ -1,10 +1,12 @@
-export type SaleType = 'weight' | 'quantity';
-
-export type ProductUnit = '100g' | 'kg' | 'piece' | 'portion' | 'container250ml';
-
 export type ProductStatus = 'available' | 'preorder' | 'unavailable';
 
 export type ProductBadge = 'Bestseller' | 'New' | 'Natural' | 'Classic' | 'Seasonal';
+
+export interface PackageVariant {
+  id: string;
+  label: { ru: string; en: string };
+  price: number; // VND per package
+}
 
 export interface Product {
   id: string;
@@ -21,13 +23,9 @@ export interface Product {
     ru: string;
     en: string;
   };
-  image: string; // File name inside public/products/
+  image?: string; // File name inside public/products/; omitted for the branded placeholder
   badge?: ProductBadge;
-  saleType: SaleType;
-  price: number; // Integer VND
-  unit: ProductUnit;
-  minimumAmount: number; // in grams (e.g., 500) or pieces (e.g., 2)
-  amountStep: number; // in grams (e.g., 100) or pieces (e.g., 1)
+  variants: [PackageVariant, ...PackageVariant[]];
   status: ProductStatus;
   preparationTime?: {
     ru: string;
@@ -47,5 +45,6 @@ export interface Category {
 
 export interface CartItem {
   product: Product;
-  amount: number; // selected weight in grams or quantity in pieces
+  variant: PackageVariant;
+  quantity: number;
 }

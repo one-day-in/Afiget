@@ -1,13 +1,13 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Product, CartItem } from '../types';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { CartItem } from '../types';
 import { products } from '../data/products';
-import { calculateProductPrice } from '../utils/format';
+import { cartLineKey, lineTotal } from '../utils/format';
 
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product, amount: number) => void;
-  updateAmount: (productId: string, amount: number) => void;
-  removeFromCart: (productId: string) => void;
+  addToCart: (productId: string, variantId: string, quantity: number) => void;
+  updateQuantity: (productId: string, variantId: string, quantity: number) => void;
+  removeFromCart: (productId: string, variantId: string) => void;
   clearCart: () => void;
   totalCount: number;
   totalPrice: number;
@@ -17,118 +17,96 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = 'afiget_cart_items_v1';
+const CART_STORAGE_KEY = 'afiget_cart_items_v2';
+export const MAX_PACKAGE_QUANTITY = 100_000;
 const productById = new Map(products.map((product) => [product.id, product]));
 
-function validAmount(product: Product, amount: number): boolean {
-  return Number.isSafeInteger(amount) && amount >= product.minimumAmount && amount <= 100_000
-    && (amount - product.minimumAmount) % product.amountStep === 0;
+function validQuantity(quantity: unknown): quantity is number {
+  return typeof quantity === 'number' && Number.isSafeInteger(quantity)
+    && quantity > 0 && quantity <= MAX_PACKAGE_QUANTITY;
 }
 
-function restoredAmount(product: Product, amount: number): number | null {
-  if (!Number.isSafeInteger(amount) || amount < product.minimumAmount || amount > 100_000) return null;
-  const normalized = product.minimumAmount + Math.max(0,
-    Math.ceil((amount - product.minimumAmount) / product.amountStep)) * product.amountStep;
-  return normalized <= 100_000 ? normalized : null;
+function resolveItem(productId: string, variantId: string, quantity: number): CartItem | undefined {
+  const product = productById.get(productId);
+  const variant = product?.variants.find(({ id }) => id === variantId);
+  if (product && product.status !== 'unavailable' && variant && validQuantity(quantity)) {
+    return { product, variant, quantity };
+  }
+}
+
+function restoreItems(): CartItem[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+
+    const restored = new Map<string, CartItem>();
+    for (const entry of parsed) {
+      const { productId, variantId, quantity } = entry ?? {};
+      if (typeof productId !== 'string' || typeof variantId !== 'string' || !validQuantity(quantity)) continue;
+      const key = cartLineKey(productId, variantId);
+      if (restored.has(key)) continue;
+      const item = resolveItem(productId, variantId, quantity);
+      if (item) restored.set(key, item);
+    }
+    return [...restored.values()];
+  } catch {
+    return [];
+  }
 }
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [items, setItems] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(CART_STORAGE_KEY);
-      const parsed: unknown = saved ? JSON.parse(saved) : [];
-      if (!Array.isArray(parsed)) return [];
-      const restored: CartItem[] = [];
-      for (const entry of parsed) {
-        // Accept carts saved by the previous version, but always use current catalog data.
-        const productId = entry?.productId ?? entry?.product?.id;
-        const product = productById.get(productId);
-        if (!product || product.status === 'unavailable' || restored.some((item) => item.product.id === product.id)) continue;
-        const amount = restoredAmount(product, entry.amount);
-        if (amount !== null) restored.push({ product, amount });
-      }
-      return restored;
-    } catch {
-      return [];
-    }
-  });
-
+  const [items, setItems] = useState(restoreItems);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(
-        items.map(({ product, amount }) => ({ productId: product.id, amount }))
+        items.map(({ product, variant, quantity }) => ({ productId: product.id, variantId: variant.id, quantity }))
       ));
-    } catch (e) {
-      console.error('Failed to save cart to localStorage', e);
+    } catch (error) {
+      console.error('Failed to save cart to localStorage', error);
     }
   }, [items]);
 
-  const addToCart = (product: Product, amount: number) => {
-    const currentProduct = productById.get(product.id);
-    if (!currentProduct || currentProduct.status === 'unavailable' || !validAmount(currentProduct, amount)) return;
-    setItems((prev) => {
-      const existingIdx = prev.findIndex((item) => item.product.id === currentProduct.id);
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        const newAmount = updated[existingIdx].amount + amount;
-        if (!validAmount(currentProduct, newAmount)) return prev;
-        updated[existingIdx] = {
-          product: currentProduct,
-          amount: newAmount,
-        };
-        return updated;
-      }
-      return [...prev, { product: currentProduct, amount }];
+  const addToCart = (productId: string, variantId: string, quantity: number) => {
+    const item = resolveItem(productId, variantId, quantity);
+    if (!item) return;
+
+    setItems((previous) => {
+      const existing = previous.find((row) => row.product.id === productId && row.variant.id === variantId);
+      if (!existing) return [...previous, item];
+
+      const combined = existing.quantity + quantity;
+      if (!validQuantity(combined)) return previous;
+      return previous.map((row) => row === existing ? { ...item, quantity: combined } : row);
     });
   };
 
-  const updateAmount = (productId: string, amount: number) => {
-    setItems((prev) => {
-      if (amount <= 0) {
-        return prev.filter((item) => item.product.id !== productId);
-      }
-      const product = productById.get(productId);
-      if (!product || !validAmount(product, amount)) return prev;
-      return prev.map((item) => {
-        if (item.product.id === productId) {
-          return { product, amount };
-        }
-        return item;
-      });
-    });
+  const updateQuantity = (productId: string, variantId: string, quantity: number) => {
+    const item = resolveItem(productId, variantId, quantity);
+    if (!item) return;
+
+    setItems((previous) => previous.map((row) =>
+      row.product.id === productId && row.variant.id === variantId ? item : row
+    ));
   };
 
-  const removeFromCart = (productId: string) => {
-    setItems((prev) => prev.filter((item) => item.product.id !== productId));
+  const removeFromCart = (productId: string, variantId: string) => {
+    setItems((previous) => previous.filter((row) => row.product.id !== productId || row.variant.id !== variantId));
   };
-
-  const clearCart = () => {
-    setItems([]);
-  };
-
-  // Total items calculation
-  const totalCount = items.length;
-
-  // Total price calculation
-  const totalPrice = items.reduce((sum, { product, amount }) =>
-    sum + calculateProductPrice(product.price, amount, product.saleType, product.unit), 0);
 
   return (
-    <CartContext.Provider
-      value={{
-        items,
-        addToCart,
-        updateAmount,
-        removeFromCart,
-        clearCart,
-        totalCount,
-        totalPrice,
-        isCartOpen,
-        setIsCartOpen,
-      }}
-    >
+    <CartContext.Provider value={{
+      items,
+      addToCart,
+      updateQuantity,
+      removeFromCart,
+      clearCart: () => setItems([]),
+      totalCount: items.reduce((sum, item) => sum + item.quantity, 0),
+      totalPrice: items.reduce((sum, item) => sum + lineTotal(item), 0),
+      isCartOpen,
+      setIsCartOpen,
+    }}>
       {children}
     </CartContext.Provider>
   );

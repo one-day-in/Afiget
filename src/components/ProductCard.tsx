@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Minus, Plus, ShoppingBag, Clock, Check } from 'lucide-react';
 import { Product } from '../types';
 import { useLanguage } from '../context/LanguageContext';
-import { formatVND, formatAmount, formatPriceUnit } from '../utils/format';
+import { formatPackageQuantity, formatVND } from '../utils/format';
 import { productImageUrl } from '../utils/productImage';
 import { useProductSelection } from '../hooks/useProductSelection';
+import { PackageSelector } from './PackageSelector';
 
 interface ProductCardProps {
   product: Product;
@@ -13,7 +14,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onOpen }) => {
   const { language, t } = useLanguage();
-  const { amount, canDecrease, canIncrease, decrease, increase, currentPrice, addSelectedToCart } = useProductSelection(product);
+  const { variant, selectVariant, quantity, canDecrease, canIncrease, canAdd, decrease, increase, currentPrice, addSelectedToCart } = useProductSelection(product);
 
   const [isAddedAnim, setIsAddedAnim] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -27,7 +28,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onOpen }) => 
   const prepTime = product.preparationTime?.[language] || product.preparationTime?.ru;
 
   const handleAddToCart = () => {
-    if (product.status === 'unavailable') return;
+    if (!canAdd) return;
     addSelectedToCart();
     setIsAddedAnim(true);
     if (addedTimer.current !== null) window.clearTimeout(addedTimer.current);
@@ -110,8 +111,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onOpen }) => 
 
         {/* Price and controls stay below the naturally sized text. */}
         <div className="mt-auto min-w-0 shrink-0">
-          <div className="text-[12px] sm:text-sm text-warm-chocolate mb-3 font-bold leading-snug break-words">
-            {formatVND(product.price)} <span className="text-warm-muted font-normal text-[11px] sm:text-xs">/ {formatPriceUnit(product.unit, language)}</span>
+          <div className="mb-3 space-y-1.5 text-[12px] sm:text-sm">
+            <PackageSelector variants={product.variants} variant={variant} onSelect={selectVariant} />
+            <p className="font-bold tabular-nums text-warm-chocolate">{formatVND(variant.price)}</p>
           </div>
 
           {/* Bottom Actions: Amount selector & Price & Add button */}
@@ -126,23 +128,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onOpen }) => 
                   {/* Stepper Buttons */}
                   <div className="flex items-center min-w-0 bg-cream-100 rounded-full border border-warm-border/70 p-1">
                     <button
+                      type="button"
                       onClick={decrease}
                       disabled={!canDecrease}
-                      aria-label={language === 'ru' ? 'Уменьшить количество' : 'Decrease amount'}
+                      aria-label={t.decreaseAmount}
                       className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200 disabled:opacity-40 disabled:hover:bg-cream-25 transition-colors"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
 
-                    <span className="min-w-0 flex-1 text-center text-[11px] sm:text-xs font-semibold text-warm-dark px-0.5 break-words">
-                      {formatAmount(amount, product.unit, language)}
+                    <span className="min-w-0 flex-1 text-center tabular-nums text-[11px] sm:text-xs font-semibold text-warm-dark px-0.5 break-words">
+                      {formatPackageQuantity(quantity, language)}
                     </span>
 
                     <button
+                      type="button"
                       onClick={increase}
                       disabled={!canIncrease}
-                      aria-label={language === 'ru' ? 'Увеличить количество' : 'Increase amount'}
-                      className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200 transition-colors"
+                      aria-label={t.increaseAmount}
+                      className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full bg-cream-25 text-warm-dark shadow-xs hover:bg-cream-200 disabled:opacity-40 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -158,8 +162,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onOpen }) => 
 
                 {/* Add to Cart Button */}
                 <button
+                  type="button"
                   onClick={handleAddToCart}
-                  className={`print-button w-full min-h-10 py-2 px-1.5 rounded-lg border border-warm-chocolate/25 font-semibold uppercase tracking-[0.03em] text-[11px] sm:text-xs flex items-center justify-center gap-1 min-w-0 transition-colors duration-200 ${
+                  disabled={!canAdd}
+                  className={`print-button w-full min-h-10 py-2 px-1.5 rounded-lg border border-warm-chocolate/25 font-semibold uppercase tracking-[0.03em] text-[11px] sm:text-xs flex items-center justify-center gap-1 min-w-0 transition-colors duration-200 disabled:opacity-50 ${
                     isAddedAnim
                       ? 'bg-caramel-700 text-cream-25'
                       : 'bg-warm-chocolate hover:bg-warm-espresso text-cream-25'

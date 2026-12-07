@@ -4,14 +4,9 @@ import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const FloatingCartButton: React.FC = () => {
-  const { items, isCartOpen, setIsCartOpen } = useCart();
+  const { totalCount, isCartOpen, setIsCartOpen } = useCart();
   const { language } = useLanguage();
-  const count = items.reduce(
-    (sum, { product, amount }) => sum + (product.saleType === 'quantity' ? amount : 1),
-    0,
-  );
-
-  if (count === 0 || isCartOpen) return null;
+  if (totalCount === 0 || isCartOpen) return null;
 
   return (
     <button
@@ -26,7 +21,7 @@ export const FloatingCartButton: React.FC = () => {
     >
       <ShoppingBag className="w-7 h-7 text-cream-200" aria-hidden="true" />
       <span className="absolute -top-1 -right-1 min-w-6 h-6 px-1.5 flex items-center justify-center rounded-sm border border-warm-chocolate bg-cream-25 text-warm-chocolate text-xs font-bold">
-        {count}
+        {totalCount}
       </span>
     </button>
   );
